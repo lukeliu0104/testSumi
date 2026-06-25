@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>墨流し — Suminagashi</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            margin: 0;
+            padding: 0;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #f4efe6;
+            font-family: 'Shippori Mincho', 'Noto Serif JP', serif;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+            cursor: crosshair;
+        }
+        /* 控制列樣式 */
+        .control-bar {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            background: rgba(244, 239, 230, 0.75);
+            backdrop-filter: blur(16px) saturate(140%);
+            -webkit-backdrop-filter: blur(16px) saturate(140%);
+            border: 1px solid rgba(28, 28, 28, 0.08);
+            border-radius: 50px;
+            padding: 8px 16px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            box-shadow: 
+                0 10px 30px rgba(0, 0, 0, 0.04),
+                0 1px 3px rgba(0, 0, 0, 0.02);
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .control-bar:hover {
+            background: rgba(244, 239, 230, 0.85);
+            box-shadow: 
+                0 15px 40px rgba(0, 0, 0, 0.06),
+                0 2px 5px rgba(0, 0, 0, 0.03);
+            border-color: rgba(28, 28, 28, 0.12);
+        }
+        /* 顏色選擇區域 */
+        .color-picker {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border-right: 1px solid rgba(28, 28, 28, 0.1);
+            padding-right: 16px;
+        }
+        .color-btn {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            cursor: pointer;
+            position: relative;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .color-btn::after {
+            content: '';
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: white;
+            opacity: 0;
+            transform: scale(0);
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .color-btn.active {
+            transform: scale(1.12);
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+        }
+        .color-btn.active::after {
+            opacity: 1;
+            transform: scale(1);
+        }
+        /* 四種日式傳統墨色 */
+        .color-sumi { 
+            background-color: #1c1c1c; 
+            border-color: rgba(28, 28, 28, 0.2);
+        }
+        .color-indigo { 
+            background-color: #1d2d50; 
+            border-color: rgba(29, 45, 80, 0.2);
+        }
+        .color-vermilion { 
+            background-color: #c84b31; 
+            border-color: rgba(200, 75, 49, 0.2);
+        }
+        .color-pine { 
+            background-color: #2d5a27; 
+            border-color: rgba(45, 90, 39, 0.2);
+        }
+        /* 功能性按鈕與切換 */
+        .controls-group {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .btn {
+            background: none;
+            border: none;
+            font-family: inherit;
+            font-size: 13px;
+            color: #4a4a4a;
+            cursor: pointer;
+            padding: 6px 12px;
+            border-radius: 20px;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+        }
+        .btn:hover {
+            color: #1c1c1c;
+            background: rgba(28, 28, 28, 0.05);
+        }
+        .btn:active {
+            transform: scale(0.96);
+        }
+        .btn.active {
+            color: #1c1c1c;
+            background: rgba(28, 28, 28, 0.08);
+            font-weight: 500;
+        }
+        /* 洗去按鈕特殊樣式 */
+        .btn-wash {
+            border: 1px solid rgba(28, 28, 28, 0.15);
+            margin-left: 4px;
+        }
+        .btn-wash:hover {
+            background: rgba(28, 28, 28, 0.08);
+            border-color: rgba(28, 28, 28, 0.3);
+        }
+        
+        /* 響應式微調 */
+        @media (max-width: 600px) {
+            .control-bar {
+                bottom: 20px;
+                padding: 6px 12px;
+                gap: 8px;
+                border-radius: 30px;
+            }
+            .color-picker {
+                gap: 6px;
+                padding-right: 8px;
+            }
+            .color-btn {
+                width: 26px;
+                height: 26px;
+            }
+            .controls-group {
+                gap: 4px;
+            }
+            .btn {
+                font-size: 11px;
+                padding: 4px 8px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    
+    <div class="control-bar">
+        <div class="color-picker">
+            <div class="color-btn color-sumi active" data-color="0" title="黑墨 (Sumi)"></div>
+            <div class="color-btn color-indigo" data-color="1" title="深藍 (Indigo)"></div>
+            <div class="color-btn color-vermilion" data-color="2" title="朱紅 (Vermilion)"></div>
+            <div class="color-btn color-pine" data-color="3" title="松葉 (Pine)"></div>
+        </div>
+        <div class="controls-group">
+            <button class="btn" id="btn-cycle" title="切換墨色輪替">輪替</button>
+            <button class="btn active" id="btn-auto" title="切換自動流動演示">自動</button>
+            <button class="btn btn-wash" id="btn-wash" title="清洗畫布墨跡">洗い流す</button>
+        </div>
+    </div>
+
+    <script>
+        // WebGL 墨流模擬核心
+        const canvas = document.getElementById('canvas');
+        const gl = canvas.getContext('webgl2', {
+            alpha: false,
+            depth: false,
+            stencil: false,
+            antialias: false,
+            powerPreference: 'high-performance'
+        });
+
+        if (!gl) {
+            alert('您的瀏覽器不支援 WebGL2。請嘗試更新您的瀏覽器。');
+        }
+
+        // 墨色定義 (RGB)
+        const COLORS = [
+            [0.11, 0.11, 0.11], // 黑墨 (Sumi)
+            [0.11, 0.18, 0.31], // 深藍 (Indigo)
+            [0.78, 0.29, 0.19], // 朱紅 (Vermilion)
+            [0.18, 0.35, 0.15]  // 松葉 (Pine)
+        ];
+
+        let activeColorIndex = 0;
+        let colorCycling = false;
+        let autoSimulation = true;
+        let washAwayActive = false;
+
+        // 模擬控制參數
+        const SIM_RES = 128;  // 流體網格解析度，愈高愈細緻但也更耗效能，128-256 最適合平滑度與速度
+        const DYE_RES = 1024; // 染料/墨跡解析度，確保墨流邊緣清晰精緻
+        const ITERATIONS = 16; // Jacobi 壓力求解迭代次數
+        const DISSIPATION = 0.995; // 墨跡自然退色係數 ( advection 衰減)
+        const VEL_DISSIPATION = 0.98; // 速度場衰減係數，保持流體慣性
+
+        // 輔助函式：編譯 Shader
+        function createShader(gl, type, source) {
+            const shader = gl.createShader(type);
+            gl.shaderSource(shader, source);
+            gl.compileShader(shader);
+            if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+                console.error(gl.getShaderInfoLog(shader));
+                gl.deleteShader(shader);
+                return null;
+            }
+            return shader;
+        }
+
+        // 輔助函式：建立 Program
+        function createProgram(gl, vsSource, fsSource) {
+            const vs = createShader(gl, gl.VERTEX_SHADER, vsSource);
+            const fs = createShader(gl, gl.FRAGMENT_SHADER, fsSource);
+            const program = gl.createProgram();
+            gl.attachShader(program, vs);
+            gl.attachShader(program, fs);
+            gl.linkProgram(program);
+            if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+                console.error(gl.getProgramInfoLog(program));
+                gl.deleteProgram(program);
+                return null;
+            }
+            return program;
+        }
+
+        // 頂點著色器 (共用)
+        const baseVertexShader = `#version 300 es
+            in vec2 a_position;
+            out vec2 v_uv;
+            void main() {
+                v_uv = a_position * 0.5 + 0.5;
+                gl_Position = vec4(a_position, 0.0, 1.0);
+            }
+        `;
+
+        // Shader 原始碼
+        const advectShader = `#version 300 es
+            precision highp float;
+            in vec2 v_uv;
+            out vec4 outColor;
+            uniform sampler2D u_velocity;
+            uniform sampler2D u_source;
+            uniform vec2 u_texelSize;
+            uniform float u_dt;
+            uniform float u_dissipation;
+
+            void main() {
+                // 半拉格朗日平流法 (Semi-Lagrangian Advection)
+                vec2 coord = v_uv - u_dt * texture(u_velocity, v_uv).xy * u_texelSize;
+                outColor = u_dissipation * texture(u_source, coord);
+            }
+        `;
+
+        const splatShader = `#version 300 es
+            precision highp float;
+            in vec2 v_uv;
+            out vec4 outColor;
+            uniform sampler2D u_source;
+            uniform vec2 u_point;
+            uniform vec3 u_color;
+            uniform float u_radius;
+            uniform float u_aspectRatio;
+            uniform float u_isVelocity;
+
+            void main() {
+                vec2 p = v_uv - u_point;
+                p.x *= u_aspectRatio;
+                float splat = exp(-dot(p, p) / u_radius);
+                vec4 base = texture(u_source, v_uv);
+                if (u_isVelocity > 0.5) {
+                    outColor = base + vec4(u_color.xy * splat * 15.0, 0.0, 1.0);
+                } else {
+                    outColor = base + vec4(u_color * splat, splat);
+                }
+            }
+        `;
+
+        const divergenceShader = `#version 300 es
+            precision highp float;
+            in vec2 v_uv;
+            out vec4 outColor;
+            uniform sampler2D u_velocity;
+            uniform vec2 u_texelSize;
+
+            void main() {
+                float L = texture(u_velocity, v_uv - vec2(u_texelSize.x, 0.0)).x;
+                float R = texture(u_velocity, v_uv + vec2(u_texelSize.x, 0.0)).x;
+                float T = texture(u_velocity, v_uv + vec2(0.0, u_texelSize.y)).y;
+                float B = texture(u_velocity, v_uv - vec2(0.0, u_texelSize.y)).y;
+
+                if (v_uv.x - u_texelSize.x < 0.0) L = -texture(u_velocity, v_uv).x;
+                if (v_uv.x + u_texelSize.x > 1.0) R = -texture(u_velocity, v_uv).x;
+                if (v_uv.y - u_texelSize.y < 0.0) B = -texture(u_velocity, v_uv).y;
+                if (v_uv.y + u_texelSize.y > 1.0) T = -texture(u_velocity, v_uv).y;
+
+                float div = 0.5 * ((R - L) + (T - B));
+                outColor = vec4(div, 0.0, 0.0, 1.0);
+            }
+        `;
+
+        const jacobiShader = `#version 300 es
+            precision highp float;
+            in vec2 v_uv;
+            out vec4 outColor;
+            uniform sampler2D u_pressure;
+            uniform sampler2D u_divergence;
+            uniform vec2 u_texelSize;
+
+            void main() {
+                float L = texture(u_pressure, v_uv - vec2(u_texelSize.x, 0.0)).x;
+                float R = texture(u_pressure, v_uv + vec2(u_texelSize.x, 0.0)).x;
+                float T = texture(u_pressure, v_uv + vec2(0.0, u_texelSize.y)).y;
+                float B = texture(u_pressure, v_uv - vec2(0.0, u_texelSize.y)).y;
+
+                if (v_uv.x - u_texelSize.x < 0.0) L = texture(u_pressure, v_uv).x;
+                if (v_uv.x + u_texelSize.x > 1.0) R = texture(u_pressure, v_uv).x;
+                if (v_uv.y - u_texelSize.y < 0.0) B = texture(u_pressure, v_uv).y;
+                if (v_uv.y + u_texelSize.y > 1.0) T = texture(u_pressure, v_uv).y;
+
+                float div = texture(u_divergence, v_uv).x;
+                float p = 0.25 * (L + R + B + T - div);
+                outColor = vec4(p, 0.0, 0.0, 1.0);
+            }
+        `;
+
+        const gradientSubtractShader = `#version 300 es
+            precision highp float;
+            in vec2 v_uv;
+            out vec4 outColor;
+            uniform sampler2D u_pressure;
+            uniform sampler2D u_velocity;
+            uniform vec2 u_texelSize;
+
+            void main() {
+                float L = texture(u_pressure, v_uv - vec2(u_texelSize.x, 0.0)).x;
+                float R = texture(u_pressure, v_uv + vec2(u_texelSize.x, 0.0)).x;
+                float T = texture(u_pressure, v_uv + vec2(0.0, u_texelSize.y)).y;
+                float B = texture(u_pressure, v_uv - vec2(0.0, u_texelSize.y)).y;
+
+                if (v_uv.x - u_texelSize.x < 0.0) L = texture(u_pressure, v_uv).x;
+                if (v_uv.x + u_texelSize.x > 1.0) R = texture(u_pressure, v_uv).x;
+                if (v_uv.y - u_texelSize.y < 0.0) B = texture(u_pressure, v_uv).y;
+                if (v_uv.y + u_texelSize.y > 1.0) T = texture(u_pressure, v_uv).y;
+
+                vec2 grad = 0.5 * vec2(R - L, T - B);
+                vec2 vel = texture(u_velocity, v_uv).xy;
+                outColor = vec4(vel - grad, 0.0, 1.0);
+            }
+        `;
+
+        const displayShader = `#version 300 es
+            precision highp float;
+            in vec2 v_uv;
+            out vec4 outColor;
+            uniform sampler2D u_dye;
+            
+            // 雜訊輔助函式
+            float hash(vec2 p) {
+                return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+            }
+            
+            float noise(vec2 p) {
+                vec2 i = floor(p);
+                vec2 f = fract(p);
+                vec2 u = f * f * (3.0 - 2.0 * f);
+                return mix(mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+                           mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+            }
+
+            // 和紙纖維雜訊
+            float fiberNoise(vec2 uv) {
+                float f = 0.0;
+                // 模擬縱橫交錯的和紙長纖維
+                vec2 uv1 = vec2(uv.x * 1.5 + uv.y * 0.4, -uv.x * 0.4 + uv.y * 22.0) * 35.0;
+                f += noise(uv1) * 0.35;
+                
+                vec2 uv2 = vec2(uv.x * 25.0 - uv.y * 0.3, uv.x * 0.3 + uv.y * 1.2) * 45.0;
+                f += noise(uv2) * 0.25;
+
+                // 微小紙張顆粒
+                float grain = hash(uv * 980.0);
+                f += grain * 0.12;
+
+                return f;
+            }
+
+            void main() {
+                // 墨水順著紙張纖維產生極輕微的滲透擾動
+                vec2 fiberFlow = vec2(
+                    noise(v_uv * 120.0 + vec2(5.0, 2.0)), 
+                    noise(v_uv * 120.0 - vec2(1.0, 8.0))
+                ) - 0.5;
+                vec2 inkUv = v_uv + fiberFlow * 0.0028;
+
+                vec4 dye = texture(u_dye, inkUv);
+                
+                // 淡米色和紙底色
+                vec3 paperColor = vec3(0.956, 0.937, 0.898); 
+                
+                // 套用和紙纖維顆粒，呈現古樸質感
+                float f = fiberNoise(v_uv);
+                paperColor -= vec3(f * 0.05);
+
+                // 邊緣暗角效果 (Vignette)
+                float vignette = v_uv.x * v_uv.y * (1.0 - v_uv.x) * (1.0 - v_uv.y);
+                vignette = clamp(pow(16.0 * vignette, 0.28), 0.0, 1.0);
+                paperColor *= mix(0.86, 1.0, vignette);
+
+                // 墨水與和紙進行減法/正片疊底式渲染，讓顏色看起來是真正吸飽進紙張纖維裡
+                // 染料強度
+                float density = clamp(dye.a, 0.0, 1.0);
+                
+                // 混色運算：將墨色融入紙張中
+                vec3 inkColor = dye.rgb / max(dye.a, 0.0001);
+                // 與紙張進行正片疊底般的暈染融合
+                vec3 dyedPaper = paperColor * inkColor;
+                
+                // 根據密度混合底色與水墨融合色
+                vec3 finalColor = mix(paperColor, dyedPaper, density);
+
+                outColor = vec4(finalColor, 1.0);
+            }
+        `;
+
+        // 建立 WebGL 程序
+        const programAdvect = createProgram(gl, baseVertexShader, advectShader);
+        const programSplat = createProgram(gl, baseVertexShader, splatShader);
+        const programDivergence = createProgram(gl, baseVertexShader, divergenceShader);
+        const programJacobi = createProgram(gl, baseVertexShader, jacobiShader);
+        const programGradientSubtract = createProgram(gl, baseVertexShader, gradientSubtractShader);
+        const programDisplay = createProgram(gl, baseVertexShader, displayShader);
+
+        // 偵測支援的 Floating point 格式
+        gl.getExtension('EXT_color_buffer_float');
+        const linear = gl.getExtension('OES_texture_float_linear');
+
+        // 建立雙快取紋理 (Ping-pong FBOs)
+        class FramebufferObject {
+            constructor(width, height, internalFormat, format, type, param) {
+                this.width = width;
+                this.height = height;
+                this.texture = gl.createTexture();
+                gl.bindTexture(gl.TEXTURE_2D, this.texture);
+                gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, format, type, null);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, param);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, param);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+                this.fbo = gl.createFramebuffer();
+                gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+                gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.texture, 0);
+            }
+        }
+
+        class DoubleFramebufferObject {
+            constructor(width, height, internalFormat, format, type, param) {
+                this.width = width;
+                this.height = height;
+                this.read = new FramebufferObject(width, height, internalFormat, format, type, param);
+                this.write = new FramebufferObject(width, height, internalFormat, format, type, param);
+            }
+            swap() {
+                const temp = this.read;
+                this.read = this.write;
+                this.write = temp;
+            }
+        }
+
+        // 初始化所有紋理快取
+        let velocity, density, pressure, divergence;
+        
+        function initFramebuffers() {
+            // 使用 RGBA16F 支援高精度流體運算
+            const internalFormat = gl.RGBA16F;
+            const format = gl.RGBA;
+            const type = gl.HALF_FLOAT;
+            const filter = linear ? gl.LINEAR : gl.NEAREST;
+
+            velocity = new DoubleFramebufferObject(SIM_RES, SIM_RES, internalFormat, format, type, filter);
+            pressure = new DoubleFramebufferObject(SIM_RES, SIM_RES, internalFormat, format, type, filter);
+            density = new DoubleFramebufferObject(DYE_RES, DYE_RES, internalFormat, format, type, filter);
+            divergence = new FramebufferObject(SIM_RES, SIM_RES, internalFormat, format, type, filter);
+        }
+        initFramebuffers();
+
+        // 頂點緩衝區
+        const quadBuffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+            -1, -1,
+             1, -1,
+            -1,  1,
+            -1,  1,
+             1, -1,
+             1,  1
+        ]), gl.STATIC_DRAW);
+
+        function drawQuad(program) {
+            gl.useProgram(program);
+            const positionLoc = gl.getAttribLocation(program, 'a_position');
+            gl.enableVertexAttribArray(positionLoc);
+            gl.vertexAttribPointer(positionLoc, 2, gl.FLOAT, false, 0, 0);
+            gl.drawArrays(gl.TRIANGLES, 0, 6);
+        }
+
+        // 模擬步驟函式
+        function step(dt) {
+            gl.disable(gl.BLEND);
+            
+            // 1. Velocity Advection (速度平流)
+            gl.viewport(0, 0, SIM_RES, SIM_RES);
+            gl.useProgram(programAdvect);
+            gl.uniform1i(gl.getUniformLocation(programAdvect, 'u_velocity'), 0);
+            gl.uniform1i(gl.getUniformLocation(programAdvect, 'u_source'), 0);
+            gl.uniform2f(gl.getUniformLocation(programAdvect, 'u_texelSize'), 1 / SIM_RES, 1 / SIM_RES);
+            gl.uniform1f(gl.getUniformLocation(programAdvect, 'u_dt'), dt);
+            gl.uniform1f(gl.getUniformLocation(programAdvect, 'u_dissipation'), VEL_DISSIPATION);
+            
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, velocity.read.texture);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, velocity.write.fbo);
+            drawQuad(programAdvect);
+            velocity.swap();
+
+            // 2. Divergence (散度計算)
+            gl.useProgram(programDivergence);
+            gl.uniform1i(gl.getUniformLocation(programDivergence, 'u_velocity'), 0);
+            gl.uniform2f(gl.getUniformLocation(programDivergence, 'u_texelSize'), 1 / SIM_RES, 1 / SIM_RES);
+            gl.bindTexture(gl.TEXTURE_2D, velocity.read.texture);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, divergence.fbo);
+            drawQuad(programDivergence);
+
+            // 3. Jacobi (計算壓力場)
+            gl.useProgram(programJacobi);
+            gl.uniform1i(gl.getUniformLocation(programJacobi, 'u_divergence'), 1);
+            gl.uniform2f(gl.getUniformLocation(programJacobi, 'u_texelSize'), 1 / SIM_RES, 1 / SIM_RES);
+            
+            gl.activeTexture(gl.TEXTURE1);
+            gl.bindTexture(gl.TEXTURE_2D, divergence.texture);
+
+            // 清空壓力
+            gl.bindFramebuffer(gl.FRAMEBUFFER, pressure.read.fbo);
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+
+            gl.uniform1i(gl.getUniformLocation(programJacobi, 'u_pressure'), 0);
+            for (let i = 0; i < ITERATIONS; i++) {
+                gl.activeTexture(gl.TEXTURE0);
+                gl.bindTexture(gl.TEXTURE_2D, pressure.read.texture);
+                gl.bindFramebuffer(gl.FRAMEBUFFER, pressure.write.fbo);
+                drawQuad(programJacobi);
+                pressure.swap();
+            }
+
+            // 4. Gradient Subtract (無散度校正)
+            gl.useProgram(programGradientSubtract);
+            gl.uniform1i(gl.getUniformLocation(programGradientSubtract, 'u_pressure'), 0);
+            gl.uniform1i(gl.getUniformLocation(programGradientSubtract, 'u_velocity'), 1);
+            gl.uniform2f(gl.getUniformLocation(programGradientSubtract, 'u_texelSize'), 1 / SIM_RES, 1 / SIM_RES);
+            
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, pressure.read.texture);
+            gl.activeTexture(gl.TEXTURE1);
+            gl.bindTexture(gl.TEXTURE_2D, velocity.read.texture);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, velocity.write.fbo);
+            drawQuad(programGradientSubtract);
+            velocity.swap();
+
+            // 5. Dye Advection (染料平流)
+            gl.viewport(0, 0, DYE_RES, DYE_RES);
+            gl.useProgram(programAdvect);
+            gl.uniform1i(gl.getUniformLocation(programAdvect, 'u_velocity'), 0);
+            gl.uniform1i(gl.getUniformLocation(programAdvect, 'u_source'), 1);
+            gl.uniform2f(gl.getUniformLocation(programAdvect, 'u_texelSize'), 1 / DYE_RES, 1 / DYE_RES);
+            
+            // 洗去效果：若啟用，將 dissipation 係數調低，使墨跡快速消褪
+            const currentDissipation = washAwayActive ? 0.94 : DISSIPATION;
+            gl.uniform1f(gl.getUniformLocation(programAdvect, 'u_dissipation'), currentDissipation);
+            
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, velocity.read.texture);
+            gl.activeTexture(gl.TEXTURE1);
+            gl.bindTexture(gl.TEXTURE_2D, density.read.texture);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, density.write.fbo);
+            drawQuad(programAdvect);
+            density.swap();
+        }
+
+        // 注入墨水與力的 Splat 函式
+        function splat(x, y, dx, dy, color, radius) {
+            const aspect = canvas.width / canvas.height;
+            
+            // 寫入速度場 (Splat Velocity)
+            gl.viewport(0, 0, SIM_RES, SIM_RES);
+            gl.useProgram(programSplat);
+            gl.uniform1i(gl.getUniformLocation(programSplat, 'u_source'), 0);
+            gl.uniform2f(gl.getUniformLocation(programSplat, 'u_point'), x, y);
+            gl.uniform3f(gl.getUniformLocation(programSplat, 'u_color'), dx, dy, 0.0);
+            gl.uniform1f(gl.getUniformLocation(programSplat, 'u_radius'), radius);
+            gl.uniform1f(gl.getUniformLocation(programSplat, 'u_aspectRatio'), aspect);
+            gl.uniform1f(gl.getUniformLocation(programSplat, 'u_isVelocity'), 1.0);
+
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, velocity.read.texture);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, velocity.write.fbo);
+            drawQuad(programSplat);
+            velocity.swap();
+
+            // 寫入染料場 (Splat Dye)
+            if (color) {
+                gl.viewport(0, 0, DYE_RES, DYE_RES);
+                gl.uniform1f(gl.getUniformLocation(programSplat, 'u_isVelocity'), 0.0);
+                gl.uniform3f(gl.getUniformLocation(programSplat, 'u_color'), color[0], color[1], color[2]);
+                gl.uniform1f(gl.getUniformLocation(programSplat, 'u_radius'), radius * 1.5); // 墨染範圍稍大
+
+                gl.bindTexture(gl.TEXTURE_2D, density.read.texture);
+                gl.bindFramebuffer(gl.FRAMEBUFFER, density.write.fbo);
+                drawQuad(programSplat);
+                density.swap();
+            }
+        }
+
+        // 繪製到畫面上
+        function render() {
+            gl.viewport(0, 0, canvas.width, canvas.height);
+            gl.useProgram(programDisplay);
+            gl.uniform1i(gl.getUniformLocation(programDisplay, 'u_dye'), 0);
+            
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, density.read.texture);
+            
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            drawQuad(programDisplay);
+        }
+
+        // 監聽視窗大小調整
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // 互動事件監聽
+        let isDrawing = false;
+        let lastX = 0;
+        let lastY = 0;
+
+        function getMousePos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: (clientX - rect.left) / rect.width,
+                y: 1.0 - (clientY - rect.top) / rect.height // Y軸上下顛倒
+            };
+        }
+
+        function handleStart(e) {
+            isDrawing = true;
+            const pos = getMousePos(e);
+            lastX = pos.x;
+            lastY = pos.y;
+            resetIdleTimer();
+
+            // 隨機輪替墨色
+            if (colorCycling) {
+                activeColorIndex = (activeColorIndex + 1) % COLORS.length;
+                updateActiveColorUI();
+            }
+
+            // 單點滴落墨滴
+            const color = COLORS[activeColorIndex];
+            splat(pos.x, pos.y, 0, 0, color, 0.0004);
+        }
+
+        function handleMove(e) {
+            if (!isDrawing) return;
+            const pos = getMousePos(e);
+            resetIdleTimer();
+
+            const dx = (pos.x - lastX) * 45.0;
+            const dy = (pos.y - lastY) * 45.0;
+
+            if (Math.abs(dx) > 0.001 || Math.abs(dy) > 0.001) {
+                const color = COLORS[activeColorIndex];
+                // 拖曳產生速度力場，同時微量滲出墨跡
+                splat(pos.x, pos.y, dx, dy, color, 0.0001);
+            }
+
+            lastX = pos.x;
+            lastY = pos.y;
+        }
+
+        function handleEnd() {
+            isDrawing = false;
+        }
+
+        // 滑鼠事件
+        canvas.addEventListener('mousedown', handleStart);
+        canvas.addEventListener('mousemove', handleMove);
+        window.addEventListener('mouseup', handleEnd);
+
+        // 觸控事件
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            handleStart(e);
+        }, { passive: false });
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            handleMove(e);
+        }, { passive: false });
+        window.addEventListener('touchend', handleEnd);
+
+        // 自動演出與閒置檢測
+        let idleTime = 0;
+        function resetIdleTimer() {
+            idleTime = 0;
+        }
+
+        // 自動定時施放隨機墨流 (閒置時觸發)
+        function triggerAuto演出() {
+            if (!autoSimulation) return;
+            
+            // 隨機在畫面上點滴墨水並施加緩慢流動
+            const x = Math.random();
+            const y = Math.random();
+            const angle = Math.random() * Math.PI * 2;
+            const force = 0.5 + Math.random() * 1.5;
+            const dx = Math.cos(angle) * force;
+            const dy = Math.sin(angle) * force;
+            const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+            
+            splat(x, y, dx, dy, color, 0.0004);
+        }
+
+        // 每秒檢查閒置與觸發自動墨滴
+        setInterval(() => {
+            idleTime++;
+            if (autoSimulation && (idleTime >= 3 || isDrawing === false)) {
+                // 隨機機率觸發
+                if (Math.random() < 0.4) {
+                    triggerAuto演出();
+                }
+            }
+        }, 1000);
+
+        // 主更新迴圈
+        let lastTime = performance.now();
+        function update(time) {
+            const dt = Math.min((time - lastTime) / 1000, 0.03);
+            lastTime = time;
+
+            // 如果有輕微的底層水流動 (自動模式下)，加入微量隨機力場讓水波不息
+            if (autoSimulation) {
+                const angle = time * 0.0003;
+                // 在中心或隨機點注入微弱漩渦力
+                const cx = 0.5 + Math.sin(time * 0.0001) * 0.15;
+                const cy = 0.5 + Math.cos(time * 0.0001) * 0.15;
+                splat(cx, cy, Math.cos(angle) * 0.1, Math.sin(angle) * 0.1, null, 0.001);
+            }
+
+            step(dt);
+            render();
+            requestAnimationFrame(update);
+        }
+        requestAnimationFrame(update);
+
+        // 控制列互動與按鈕邏輯
+        const colorBtns = document.querySelectorAll('.color-btn');
+        const btnCycle = document.getElementById('btn-cycle');
+        const btnAuto = document.getElementById('btn-auto');
+        const btnWash = document.getElementById('btn-wash');
+
+        function updateActiveColorUI() {
+            colorBtns.forEach((btn, idx) => {
+                if (idx === activeColorIndex) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            });
+        }
+
+        colorBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                activeColorIndex = parseInt(btn.dataset.color);
+                updateActiveColorUI();
+                resetIdleTimer();
+            });
+        });
+
+        btnCycle.addEventListener('click', () => {
+            colorCycling = !colorCycling;
+            btnCycle.classList.toggle('active', colorCycling);
+            resetIdleTimer();
+        });
+
+        btnAuto.addEventListener('click', () => {
+            autoSimulation = !autoSimulation;
+            btnAuto.classList.toggle('active', autoSimulation);
+            resetIdleTimer();
+        });
+
+        let washTimeout;
+        btnWash.addEventListener('click', () => {
+            washAwayActive = true;
+            btnWash.classList.add('active');
+            resetIdleTimer();
+
+            // 水洗效果持續一段時間後自動關閉
+            clearTimeout(washTimeout);
+            washTimeout = setTimeout(() => {
+                washAwayActive = false;
+                btnWash.classList.remove('active');
+            }, 3000);
+        });
+
+    </script>
+</body>
+</html>
